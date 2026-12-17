@@ -1,0 +1,74 @@
+# Robô de release do EZhost
+# A cada push no main: roda os testes (inclusive com PHP e o EZmysql de verdade).
+# Se a versão do package.json ainda não tem release, ele cria a tag, gera o instalador e publica sozinho.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pegar o EZmysql (pra testar a integração)
+        uses: actions/checkout@v4
+        with:
+          repository: CaioDamascenoLK/EZmysql
+          path: ezmysql-src
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar PHP e MariaDB
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q php-cli php-mysql mariadb-server
+          sudo systemctl stop mariadb || true
+          # o AppArmor do Ubuntu só deixa o MariaDB gravar em /var/lib/mysql
+          for name in mariadbd mysqld /usr/sbin/mariadbd /usr/sbin/mysqld; do
+            echo -n "$name" | sudo tee /sys/kernel/security/apparmor/.remove >/dev/null 2>&1 || true
+          done
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: ezmysql-src
+      - run: npm test
+        env:
+          EZMYSQL_SRC: ${{ github.workspace }}/ezmysql-src/src/server.js
+      - name: Essa versão já foi lançada?
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VERSION já tem release, nada pra lançar."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$VERSION é nova, bora lançar!"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    needs: test
+    if: needs.test.outputs.release == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Gerar instalador e publicar release
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

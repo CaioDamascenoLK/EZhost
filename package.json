@@ -1,0 +1,30 @@
+{
+  "name": "ezhost",
+  "productName": "EZhost",
+  "version": "0.1.0",
+  "description": "Hospeda teus sites (estático, Node e PHP) direto do PC, com HTTPS e sem abrir porta.",
+  "main": "src/main.js",
+  "author": "Caio Damasceno de Carvalho",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/CaioDamascenoLK/EZhost.git" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/sites.test.js",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.0"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.caiodamasceno.ezhost",
+    "productName": "EZhost",
+    "files": ["src/**/*", "renderer/**/*", "package.json"],
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "EZhost-Setup-${version}.${ext}" },
+    "publish": [{ "provider": "github", "owner": "CaioDamascenoLK", "repo": "EZhost", "releaseType": "release" }]
+  }
+}
